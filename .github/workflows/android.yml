@@ -1,0 +1,138 @@
+name: Android
+
+# An APK to install by hand, on a manual run or a version tag (v1.0.0). If everything passes it becomes a
+# GitHub release. The game is not on Google Play (Majid's decision, 24 December 2026). If the four signing secrets
+# exist, also the signed bundle (.aab) for Google Play. Everything runs on Ubuntu.
+
+on:
+  workflow_dispatch:
+    inputs:
+      try_it:
+        description: "Also start the game on an emulator, without internet permission, and keep a picture"
+        type: boolean
+        default: true
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # for the release with the APK
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Check the version tag
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node -p "require('./package.json').version")
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::The tag is $GITHUB_REF_NAME but package.json says $version"; exit 1; }
+
+      - name: Web build into the app
+        run: |
+          npm ci
+          npm test
+          npm run app
+
+      - name: Debug APK
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: The app must not ask for the internet
+        run: |
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$aapt2" dump permissions android/app/build/outputs/apk/debug/app-debug.apk | tee permissions.txt
+          ! grep -E "INTERNET|NETWORK|AD_ID" permissions.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: step-step-hik-debug-${{ github.run_number }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Signed bundle for Google Play
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for s in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            [ -n "${!s}" ] || { echo "::error::ANDROID_KEYSTORE_B64 is set but $s is missing"; exit 1; }
+          done
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/hik.keystore"
+          echo "$ANDROID_KEYSTORE_B64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          (cd android && ./gradlew --no-daemon bundleRelease)
+          rm -f "$ANDROID_KEYSTORE_PATH"
+          jarsigner -verify android/app/build/outputs/bundle/release/app-release.aab > verify.txt
+          grep "jar verified" verify.txt
+
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_KEYSTORE == 'true'
+        with:
+          name: step-step-hik-play-${{ github.run_number }}
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+
+      - name: Make room for the emulator (its phone wants 7.4 GB for data, whatever disk-size says)
+        if: inputs.try_it
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Allow the emulator to use the processor's virtualisation
+        if: inputs.try_it
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Start it on an emulator
+        if: inputs.try_it
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: default # no Google services: lighter, and an older web view
+          arch: x86_64
+          profile: pixel_7
+          script: bash .github/scripts/try-android.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.try_it
+        with:
+          name: step-step-hik-emulator-${{ github.run_number }}
+          path: emulator/
+
+      - name: Keep the pictures on the branch emulator-pictures (only the newest)
+        if: always() && inputs.try_it
+        run: |
+          [ -d emulator ] || exit 0
+          rm -rf /tmp/pictures && mkdir /tmp/pictures && cp emulator/* /tmp/pictures && cd /tmp/pictures
+          git init -q -b emulator-pictures && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Run $BUILD_NUMBER"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" emulator-pictures
+
+      - name: Release with the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="android-$version-$BUILD_NUMBER"
+          cp android/app/build/outputs/apk/debug/app-debug.apk step-step-hik.apk
+          gh release create "$tag" step-step-hik.apk --target "$GITHUB_SHA" --title "Step, step, Hik $version for Android ($BUILD_NUMBER)" \
+            --notes "Open this page on the phone, tap step-step-hik.apk, and allow your browser to install apps when it asks. A new version installs over the old one, and what you have solved stays."

@@ -1,0 +1,31 @@
+name: CI
+
+# Tests and builds the web game on every push. Cheap (Ubuntu). The long proofs are fairness.yml, the phone builds are android.yml and testflight.yml.
+
+on: push
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Size budget (3 MB)
+        run: |
+          size=$(find dist -type f -printf '%s\n' | awk '{ n += $1 } END { print n + 0 }')
+          echo "dist is $size bytes of 3000000" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$size" -gt 0 ] && [ "$size" -le 3000000 ] || { echo "::error::dist is $size bytes; the limit is 3000000"; exit 1; }

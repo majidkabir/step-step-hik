@@ -1,0 +1,41 @@
+name: iPhone look
+
+# Starts the game on a simulated iPhone, holds and lets go a few times, and keeps the pictures. No signing, no secrets.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write # for the branch with the pictures
+
+jobs:
+  look:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Web build into the app
+        run: |
+          npm ci
+          npm run build
+          npx cap sync ios
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            | tee build.log | grep -E "error:|\*\* BUILD" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Start it
+        run: bash .github/scripts/try-iphone.sh
+      - name: Keep the pictures on the branch iphone-pictures (only the newest)
+        if: always()
+        run: |
+          ls iphone/*.png || exit 0
+          cp -R iphone "$RUNNER_TEMP/pictures" && cd "$RUNNER_TEMP/pictures"
+          git init -q -b iphone-pictures && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Run $GITHUB_RUN_NUMBER"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" iphone-pictures
