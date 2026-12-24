@@ -14,7 +14,7 @@ const BUILD: Record<Kind, Build> = {
 };
 const eye = (p: Pen, x: number, y: number, r: number, lw: number, dx = 0.5, dy = 0.5): void => { p.shape(circle(x, y, r), '#fff', lw * 0.8); p.fill(circle(x + dx * r * 0.45, y + dy * r * 0.45, r * 0.46), INK); };
 
-function face(p: Pen, y: number, w: number, m: Mood, lw: number, kind: Kind, seed: number): void {
+export function face(p: Pen, y: number, w: number, m: Mood, lw: number, kind: Kind, seed: number): void {
   const e = w * 0.36, r = kind === 'baby' ? 6.4 : 5.4;
   if (kind === 'copy') { p.fill(circle(-e, y, 7.5), '#23202e'); p.fill(circle(e, y, 7.5), '#23202e'); }
   if (m === 'near') { p.fill(circle(-w * 0.62, y + 10, 8.6, 7.6), '#ff7f9f'); p.fill(circle(w * 0.62, y + 10, 8.6, 7.6), '#ff7f9f'); p.line(circle(-w * 0.62, y + 10, 8.6, 7.6), lw * 0.6); p.line(circle(w * 0.62, y + 10, 8.6, 7.6), lw * 0.6); eye(p, -e, y - 1, r + 1.4, lw, 0.3, -0.6); eye(p, e, y - 1, r + 1.4, lw, -0.3, -0.6); p.line({ closed: false, p: [-4, y + 11, -1.5, y + 9.5, 1.5, y + 12, 4, y + 10.5] }, lw * 1.2); }
