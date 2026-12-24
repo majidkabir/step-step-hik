@@ -54,3 +54,7 @@ Known relatives: Suika Game (drop and merge). What is his own: the box is alive,
 ## Keep-box, from the two that did not win
 - **Up**: time almost stops while he holds his breath; every bump gives the hiccup back; every sixth without landing is a big one.
 - **Home**: drawing a way with the finger; everybody hiccups off their line; Hik wanders through and nobody can stop him.
+
+## 6. Alive ("eye catching, very fun, not boring")
+Nobody in the box is a thing. They squash, stretch, look at the stork, wave when somebody like them is coming, fall in love, fall asleep, get dizzy and sweat. Each has an act when he arrives (Rollo spins, the twin doubles, the DJ makes it a disco, Bo stamps, Hik gets fireworks). A stork brings them. The streets are Hik's own, one for every night, and people walk there who jump when he hiccups. "Calm motion" keeps the game and leaves the noise out.
+`friends.ts` faces and arms · `fx.ts` what flies · `stork.ts` · `street.ts` · `main.ts` the show. The rules in `box.ts` did not change.
