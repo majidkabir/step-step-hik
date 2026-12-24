@@ -7,7 +7,7 @@ export const sizeOf = (k: number): number => SIZE[k] ?? 26;
 export const LIVES = 3, HOLD = 1.35;
 export interface Ball { id: number; x: number; y: number; vx: number; vy: number; r: number; k: number; t: number; a: number; high: number; hit: number; met: number }
 export type Ev =
-  | { t: 'drop'; k: number } | { t: 'join'; x: number; y: number; k: number; gain: number; run: number; first: boolean }
+  | { t: 'drop'; k: number } | { t: 'join'; x: number; y: number; k: number; gain: number; run: number; first: boolean; id: number; from: [Ball, Ball] }
   | { t: 'hic'; power: number; lean: number; own: boolean } | { t: 'nothing' } | { t: 'out'; ball: Ball; left: number }
   | { t: 'toot'; x: number; y: number } | { t: 'tray'; x: number; y: number; who: Ball[]; gain: number }
   | { t: 'house'; x: number; y: number } | { t: 'enters'; ball: Ball; gain: number; n: number } | { t: 'left'; night: number }
@@ -70,7 +70,7 @@ export class Box {
     const B = this.balls, a = B[i]!, c = B[j]!, x = (a.x + c.x) / 2, y = (a.y + c.y) / 2; B.splice(j, 1); B.splice(i, 1); this.run++; this.runT = 0; this.skip = 3;
     if (k > HIK) { this.score += 200; this.house = { x, y, t: 0, n: 0 }; this.held = -1; this.ev.push({ t: 'house', x, y }); return; }
     const gain = ((k * (k + 1)) / 2) * this.run, first = k > this.top; this.top = Math.max(this.top, k); this.score += gain; const n = this.add(x, y, k, (a.vy + c.vy) / 2 - 60, Math.min(a.r, c.r) * 1.04); n.vx = (a.vx + c.vx) / 2; n.hit = 0;
-    for (const o of B) { const d = Math.hypot(o.x - x, o.y - y), z = (sizeOf(k) + o.r) * 1.15; if (o !== n && d < z && d > 1) { o.vx += ((o.x - x) / d) * 90; o.vy += ((o.y - y) / d) * 90; } } this.ev.push({ t: 'join', x, y, k, gain, run: this.run, first });
+    for (const o of B) { const d = Math.hypot(o.x - x, o.y - y), z = (sizeOf(k) + o.r) * 1.15; if (o !== n && d < z && d > 1) { o.vx += ((o.x - x) / d) * 90; o.vy += ((o.y - y) / d) * 90; } } this.ev.push({ t: 'join', x, y, k, gain, run: this.run, first, id: n.id, from: [a, c] });
   }
   private helpers(h: number): void {
     for (const b of this.balls) { if (b.k < MIME || b.met < 0) continue; b.met += h;
