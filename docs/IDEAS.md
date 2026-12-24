@@ -37,3 +37,20 @@ Chain reactions, crowds and drafting are all old. UFO 50 has *Party House*, abou
 - **One party a day**, the same for the whole world.
 - **A rude guest per room** who changes one rule (the caretaker, the sleeping dog).
 - From Step, step, Hik: the waltz, the backwards film, the story of his name.
+
+## 4. What people said, and what it taught
+- **Step, Step, Hik: 6 out of 10.** New, but not enough to stay.
+- **Hiccup Party: not fun, "even Hik is much better".** The bots had said that thinking pays. Hik is good because the thumb is *in* the game: you hold, he turns red, you let go, something is always about to go wrong, and there is nothing to read. Both puzzles were look, think, swipe, watch.
+- So: three tiny games made in one go, no polish, and let a thumb choose. **Pile won: "Pile is fun for me".**
+
+## 5. Careful, Hik!
+`src/pile`. The feel of Pile is kept (sizes, weight, bounce). Added, each from a piece that was already good:
+- from Hik: **hold him, lean, let go**. Longer is bigger, too long and it goes by itself. The air has to come out, but he who plays decides when, how much and which way;
+- from Hik's story: **two Hiks and his house comes**, everybody goes home, and the next night is harder (the box leans, the hiccups come sooner);
+- from the party: three guests who help now and then: the mime (joins anybody), the trumpeter (blows them apart), the waiter (takes the small ones out).
+
+Known relatives: Suika Game (drop and merge). What is his own: the box is alive, and you squeeze it.
+
+## Keep-box, from the two that did not win
+- **Up**: time almost stops while he holds his breath; every bump gives the hiccup back; every sixth without landing is a big one.
+- **Home**: drawing a way with the finger; everybody hiccups off their line; Hik wanders through and nobody can stop him.
