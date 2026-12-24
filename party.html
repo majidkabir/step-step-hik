@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Hiccup Party</title>
+  <meta name="description" content="Hiccups are contagious. Swipe, bump, and empty the whole room with one HIK.">
+  <meta name="claude:search" content="A hand-drawn chain reaction puzzle game for the phone. A pink doodle called Hik throws a party in a crowded room; swipe to run into guests, whose contagious hiccups shove each other in long chains. Pick a new guest after each room, sixteen kinds that combine, and see how many rooms you last.">
+  <meta name="theme-color" content="#ffb81f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Hiccup Party">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="format-detection" content="telephone=no">
+  <style>
+    html, body { margin: 0; height: 100%; background: #fdfdf8; overflow: hidden; overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
+    #frame { position: relative; margin: 0 auto; box-sizing: border-box; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); overflow: hidden }
+    #frame canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: 0; touch-action: none }
+    .unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%) }
+    @media (min-aspect-ratio: 77/100) { html, body { background: #17131f } } /* beside the frame on a desk */
+  </style>
+</head>
+<body>
+  <main id="frame"></main>
+  <noscript>This game needs JavaScript to walk.</noscript>
+  <script type="module" src="/src/party/main.ts"></script>
+</body>
+</html>
