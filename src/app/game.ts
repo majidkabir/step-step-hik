@@ -29,6 +29,8 @@ export class Game {
   /** The first page that is not solved; everything before it can be opened. */
   reach(): [number, number] { for (let c = 0; c < CHAPTERS.length; c++) for (let i = 0; i < CHAPTERS[c]!.length; i++) if (!this.solved(c, i)) return [c, i]; const c = CHAPTERS.length - 1; return [c, CHAPTERS[c]!.length - 1]; }
   can(ch: number, i: number): boolean { const [c, j] = this.reach(); return ch < c || (ch === c && i <= j) || this.solved(ch, i); }
+  /** Is anything moving that has to be smooth? */
+  get busy(): boolean { const s = this.screen, v = this.scene; return this.fade < 1 || !!this.pressed || s.k === 'scene' || (s.k === 'slip' && (s.t < 1 || !!s.dance)) || (s.k === 'play' && (v.t < 1.1 || !!v.bump || this.wait.length > 0 || !!v.hint || v.now.won || !!this.talk)); }
   /** The last page, while something is being said. */
   get talking(): boolean { return !!this.talk && this.talk.n < TALK.length; }
   get last(): boolean { return this.ch === 4 && this.i === CHAPTERS[4]!.length - 1; }

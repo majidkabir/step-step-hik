@@ -27,7 +27,13 @@ async function main(): Promise<void> {
   addEventListener('keydown', (e) => { if (e.metaKey || e.ctrlKey || e.altKey) return; const d = ({ ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3, w: 0, d: 1, s: 2, a: 3 } as Record<string, Dir>)[e.key]; sound.unlock(); if (d !== undefined && game.screen.k === 'play') { game.go(d); e.preventDefault(); return; } switch (e.key) { case 'z': case 'Backspace': case 'u': game.undo(); break; case 'r': game.again(); break; case 'h': case '?': game.hat(); break; case 'Escape': game.back(); break; case 'Enter': case ' ': if (game.screen.k === 'slip') game.next(); else game.tap(-1, -1); e.preventDefault(); break; default: } });
   const leave = (): void => { sound.suspend(); store(save); }; document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else sound.resume(); }); addEventListener('pagehide', leave); away = leave; phone?.listen({ away: leave, back: () => game.back() });
 
-  let last = performance.now(), said = '', slow = 0, seen = 0; const loop = (now: number): void => { requestAnimationFrame(loop); if (document.hidden) { last = now; return; } const dt = Math.min(0.05, (now - last) / 1000); last = now; const t0 = performance.now(); game.tick(dt); game.draw(ctx); const cost = performance.now() - t0; if (++seen > 40) { slow = slow * 0.96 + cost * 0.04; if (slow > 13 && sharp > 1.5) { sharp = sharp > 2 ? 2 : 1.5; slow = 0; seen = 0; fit(); } } if (game.says !== said) { said = game.says; live.textContent = said; } };
+  // the pictures that hardly move are drawn half as often. A phone that cannot keep up gets a less sharp picture, once or twice
+  let last = performance.now(), said = '', drawn = 0, long = 0, seen = 0; const loop = (now: number): void => {
+    requestAnimationFrame(loop); if (document.hidden) { last = now; return; } const gap = now - last; last = now; game.tick(Math.min(0.05, gap / 1000));
+    if (now - drawn > (game.busy ? 0 : 30)) { drawn = now; game.draw(ctx); }
+    if (++seen > 12 && gap < 400) { long = long * 0.92 + gap * 0.08; if (long > 27 && sharp > 1.3) { sharp = sharp > 2 ? 2 : sharp > 1.5 ? 1.5 : 1.25; long = 0; seen = 0; fit(); } }
+    if (game.says !== said) { said = game.says; live.textContent = said; }
+  };
   if (new URLSearchParams(location.search).has('test')) Object.assign(window, { game, step: (dt: number) => { game.tick(dt); game.draw(ctx); } }); else requestAnimationFrame(loop); // a test holds the clock itself
   document.documentElement.dataset['ready'] = '1';
 }
