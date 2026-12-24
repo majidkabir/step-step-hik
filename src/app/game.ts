@@ -9,7 +9,8 @@ import { type Hit, tr, Ui } from '../art/ui';
 import type { Dropped } from '../art/things';
 import { drawText, fromRight, learn, script } from '../hik/art/lettering';
 import { clamp, type Ctx, smooth } from '../hik/art/pen';
-import { HUES, INK } from '../art/look';
+import { INK } from '../art/look';
+import { Leaf } from '../art/life';
 import type { Sound } from '../audio/index';
 import { type Save, store } from './saves';
 
@@ -21,7 +22,7 @@ type Screen = { k: 'title' } | { k: 'scene'; id: SceneId; shot: number; t: numbe
 const TALK = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6'] as const;
 
 export class Game {
-  screen: Screen; ch = 0; i = 0; page!: Page; level!: Level; scene!: Scene; past: { s: State; m: Moved; before: State }[] = []; wait: Dir[] = []; time = 0; since = 0; hits: Hit[] = []; pressed = ''; idle = 0; talk?: { n: number; t: number }; art = new PageArt(); fade = 1; f = { w: 390, h: 844, dpr: 1, top: 0, bottom: 0 }; best = new Map<string, number>(); says = ''; tried = false;
+  screen: Screen; ch = 0; i = 0; page!: Page; level!: Level; scene!: Scene; past: { s: State; m: Moved; before: State }[] = []; wait: Dir[] = []; time = 0; since = 0; hits: Hit[] = []; pressed = ''; idle = 0; talk?: { n: number; t: number }; leaf = new Leaf(); turning = false; back0: { q: { s: State; m: Moved; before: State }[]; rate: number; end: State } | undefined; opened = 0; art = new PageArt(); fade = 1; f = { w: 390, h: 844, dpr: 1, top: 0, bottom: 0 }; best = new Map<string, number>(); says = ''; tried = false;
   constructor(public save: Save, private sound: Sound, private buzz: () => Buzz, private calmByPhone: () => boolean) { this.screen = { k: 'title' }; [this.ch, this.i] = save.at; if (!CHAPTERS[this.ch]?.[this.i]) { this.ch = 0; this.i = 0; } this.open(this.ch, this.i, false); this.screen = { k: 'title' }; }
   get calm(): boolean { return this.save.calm ?? this.calmByPhone(); }
   resize(f: Game['f']): void { this.f = f; this.art.resize(f); forgetPictures(); }
@@ -30,19 +31,19 @@ export class Game {
   reach(): [number, number] { for (let c = 0; c < CHAPTERS.length; c++) for (let i = 0; i < CHAPTERS[c]!.length; i++) if (!this.solved(c, i)) return [c, i]; const c = CHAPTERS.length - 1; return [c, CHAPTERS[c]!.length - 1]; }
   can(ch: number, i: number): boolean { const [c, j] = this.reach(); return ch < c || (ch === c && i <= j) || this.solved(ch, i); }
   /** Is anything moving that has to be smooth? */
-  get busy(): boolean { const s = this.screen, v = this.scene; return this.fade < 1 || !!this.pressed || s.k === 'scene' || (s.k === 'slip' && (s.t < 1 || !!s.dance)) || (s.k === 'play' && (v.t < 1.1 || !!v.bump || this.wait.length > 0 || !!v.hint || v.now.won || !!this.talk)); }
+  get busy(): boolean { const s = this.screen, v = this.scene; return this.fade < 1 || this.leaf.on || !!this.back0 || this.time - this.opened < 1.8 || !!this.pressed || s.k === 'scene' || (s.k === 'slip' && (s.t < 1 || !!s.dance)) || (s.k === 'play' && (v.t < 1.1 || !!v.bump || this.wait.length > 0 || !!v.hint || v.now.won || !!this.talk)); }
   /** The last page, while something is being said. */
   get talking(): boolean { return !!this.talk && this.talk.n < TALK.length; }
   get last(): boolean { return this.ch === 4 && this.i === CHAPTERS[4]!.length - 1; }
 
   open(ch: number, i: number, show = true): void {
-    this.ch = ch; this.i = i; this.page = CHAPTERS[ch]![i]!; this.level = parse(idOf(ch, i), this.page.rows, ch === 5); this.past = []; this.wait = []; this.since = 0; this.idle = 0; this.talk = undefined; this.tried = false; this.reset(); if (show) { this.save.at = [ch, i]; store(this.save); this.screen = { k: 'play' }; this.fade = 0; this.sound.newPage(); this.sound.ready(ch); this.sound.play('kit:paper', 0.3); const l = this.page.lesson; this.says = l ? tr(l) : `${tr(`place${ch + 1}` as UiKey)} ${i + 1}`; }
+    this.ch = ch; this.i = i; this.page = CHAPTERS[ch]![i]!; this.level = parse(idOf(ch, i), this.page.rows, ch === 5); this.past = []; this.wait = []; this.since = 0; this.idle = 0; this.talk = undefined; this.tried = false; this.reset(); if (show) { this.save.at = [ch, i]; store(this.save); this.screen = { k: 'play' }; this.turning = true; this.opened = this.time; this.sound.newPage(); this.sound.ready(ch); this.sound.play('kit:paper', 0.3); this.sound.play('kit:alight', 0.32, 0.62); const l = this.page.lesson; this.says = l ? tr(l) : `${tr(`place${ch + 1}` as UiKey)} ${i + 1}`; }
   }
   private reset(): void { this.scene = { level: this.level, chapter: this.ch, item: this.page.item, number: this.i, now: begin(this.level), t: 9, time: this.time, calm: this.calm, lesson: !!this.page.lesson }; }
 
   // ---------- moving ----------
   go(d: Dir): void {
-    if (this.screen.k !== 'play') { return; } if (this.talking) return; if (this.wait.length < 2) this.wait.push(d); this.idle = 0;
+    if (this.screen.k !== 'play') { return; } if (this.talking) return; this.settle(); if (this.wait.length < 2) this.wait.push(d); this.idle = 0;
   }
   private take(): void {
     const v = this.scene; if (v.moved && v.t < lasts(v.moved) - 0.02) return; const d = this.wait.shift(); if (d === undefined || v.now.won) return;
@@ -56,11 +57,15 @@ export class Game {
     const s = this.sound, late = m.kind === 'hic' ? 0.42 : 0.12, hers = this.level.hers; s.beat(m.kind === 'hic' ? 2 : n, { full, hers }); if (!full) { if (m.kind === 'hic') this.buzz().thump(); else this.buzz().tick(); }
     m.via.forEach((_, i) => s.play(`lid:bin:${[62, 66, 69][Math.min(i, 2)]}`, 0.6, 0.42 * (i + 1))); if (m.pushed) { s.play('kit:freewheel', 0.18); if (m.pushed.fell) s.play('kit:bin', 0.5, 0.15); } if (m.cones.some(([a, b]) => a !== b)) { s.play('hic:cone', 0.24, 0.12); s.play('lid:cone:74', 0.2, 0.42); } if (m.drank) s.play('kit:glug', 0.4, late); if (m.item) { s.play('bell:78', 0.22, late); s.play('bell:81', 0.2, late + 0.09); } if (m.rubbed !== undefined) s.play('kit:rub', 0.16, 0.1); if (m.opened) { s.play('bell:74', 0.26, late); s.play('kit:latch', 0.3, late + 0.06); } if (m.shut) s.play('kit:shut', 0.2, late); if (m.house && m.house[0] !== m.house[1]) s.play('kit:hop', 0.3, 0.4);
   }
-  undo(): void { if (this.screen.k !== 'play' || this.talk) return; const q = this.past.pop(); if (!q) return; this.wait = []; const v = this.scene; v.now = q.before; v.moved = undefined; v.was = undefined; v.t = 9; v.hint = undefined; this.sound.undo(); this.buzz().tick(); }
-  again(): void { if (this.screen.k !== 'play' || !this.past.length) return; this.past = []; this.wait = []; this.talk = undefined; this.reset(); this.sound.play('kit:tear', 0.25); this.sound.newPage(); }
+  /** Runs moves backwards, like a film: one for undo, all of them for a fresh start. */
+  private film(q: { s: State; m: Moved; before: State }[], seconds: number): void { const v = this.scene, end = q[0]!.before; v.hint = undefined; if (this.calm) { v.now = end; v.moved = v.was = undefined; v.t = 9; return; } const all = q.reduce((n, x) => n + lasts(x.m), 0); this.back0 = { q: [...q], rate: Math.max(1.6, all / seconds), end }; this.frame0(); }
+  private frame0(): void { const b = this.back0!, x = b.q.pop(), v = this.scene; if (!x) { this.settle(); return; } v.was = x.before; v.now = x.s; v.moved = x.m; v.t = lasts(x.m); v.rewind = true; }
+  private settle(): void { const b = this.back0; if (!b) return; const v = this.scene; this.back0 = undefined; v.now = b.end; v.moved = v.was = undefined; v.t = 9; v.rewind = false; }
+  undo(): void { if (this.screen.k !== 'play' || this.talk) return; this.settle(); const q = this.past.pop(); if (!q) return; this.wait = []; this.idle = 0; this.film([q], 0.2); this.sound.undo(); this.buzz().tick(); }
+  again(): void { if (this.screen.k !== 'play' || !this.past.length || this.talk) return; this.settle(); const q = this.past; this.past = []; this.wait = []; this.idle = 0; this.film(q, Math.min(0.95, 0.25 + q.length * 0.07)); this.sound.play('kit:tear', 0.25); this.sound.newPage(); }
   /** The hat knows the way from wherever he stands; and if there is none, it says so. */
   hat(): void {
-    if (this.screen.k !== 'play' || this.scene.now.won) return; const v = this.scene; this.wait = []; this.idle = 0; if (this.talk) return; if (this.last && v.now.n === 2) { v.hint = { d: 0, t: 0, no: true }; this.shrug = true; this.says = tr('hatShrug'); return; }
+    if (this.screen.k !== 'play' || this.scene.now.won) return; this.settle(); const v = this.scene; this.wait = []; this.idle = 0; if (this.talk) return; if (this.last && v.now.n === 2) { v.hint = { d: 0, t: 0, no: true }; this.shrug = true; this.says = tr('hatShrug'); return; }
     let r = this.page.item && !this.save.items.includes(this.page.item) && !v.now.item ? solve(this.level, v.now, true, 60_000) : undefined; if (!r?.moves) r = solve(this.level, v.now, false, 150_000); this.shrug = false; if (r.moves?.length) { v.hint = { d: r.moves[0]!, t: 0 }; this.sound.play('kit:hat1', 0.2); this.sound.play('kit:circle', 0.16, 0.1); this.says = ['↑', '→', '↓', '←'][r.moves[0]!]!; } else { v.hint = { d: 0, t: 0, no: true }; this.sound.play('kit:hatBye', 0.2); this.says = tr('hatNo'); }
   }
   shrug = false;
@@ -76,11 +81,11 @@ export class Game {
   }
   private after(ch: number): void { if (ch < CHAPTERS.length - 1) this.open(ch + 1, 0); else this.toPages(ch); }
   dance(): void { if (this.screen.k === 'slip') { this.sound.newPage(); this.screen.dance = { i: -1, t: 0, wait: 0.35 }; } }
-  show(id: SceneId, then: () => void): void { this.screen = { k: 'scene', id, shot: 0, t: 0, tapped: 0, then, cues: 0 }; this.fade = 0; if (!this.save.seen.includes(id)) { this.save.seen.push(id); store(this.save); } this.speak(); this.sound.ready(id === 'prologue' ? 0 : this.ch); for (const k of ['end:g0', 'hic:itself', 'kit:mmHm']) this.sound.play(k, 0); }
+  show(id: SceneId, then: () => void): void { this.screen = { k: 'scene', id, shot: 0, t: 0, tapped: 0, then, cues: 0 }; this.turning = true; if (!this.save.seen.includes(id)) { this.save.seen.push(id); store(this.save); } this.speak(); this.sound.ready(id === 'prologue' ? 0 : this.ch); for (const k of ['end:g0', 'hic:itself', 'kit:mmHm']) this.sound.play(k, 0); }
   private speak(): void { const s = this.screen; if (s.k !== 'scene') return; const sh = SCENES[s.id][s.shot]!; this.says = sh.line ? say(LINES[sh.line], script.lang) : s.id === 'prologue' && s.shot === 2 ? say(LINES.p3, script.lang) : ''; }
   private forward(): void { const s = this.screen; if (s.k !== 'scene') return; s.shot++; s.t = 0; s.tapped = 0; s.cues = 0; if (s.shot >= SCENES[s.id].length) { s.then(); return; } this.speak(); }
   start(): void { this.sound.unlock(); if (!this.save.seen.includes('prologue')) this.show('prologue', () => this.open(0, 0)); else this.open(this.ch, this.i); }
-  toPages(ch = this.ch): void { this.screen = { k: 'pages', chapter: ch }; this.sound.play('kit:paper', 0.3); this.says = tr(`place${ch + 1}` as UiKey); }
+  toPages(ch = this.ch): void { this.screen = { k: 'pages', chapter: ch }; this.turning = true; this.opened = this.time; this.sound.play('kit:paper', 0.3); this.says = tr(`place${ch + 1}` as UiKey); }
   back(): boolean { const s = this.screen; if (s.k === 'settings') { this.screen = s.back; return true; } if (s.k === 'room') { this.toPages(); return true; } if (s.k === 'play' || s.k === 'slip') { this.toPages(); return true; } if (s.k === 'pages') { this.screen = { k: 'title' }; return true; } return false; }
   async speakIn(l: Lang): Promise<void> { await learn(l); this.save.lang = l; store(this.save); forgetPictures(); this.art.clear(); document.documentElement.lang = l; document.documentElement.dir = l === 'fa' ? 'rtl' : 'ltr'; document.title = tr('title'); this.says = tr('language'); }
 
@@ -95,15 +100,16 @@ export class Game {
 
   // ---------- time ----------
   tick(dt: number): void {
-    this.time += dt; this.since += dt; this.idle += dt; this.fade = Math.min(1, this.fade + dt * 3.2); const s = this.screen, v = this.scene; v.time = this.time; v.calm = this.calm; if (v.hint) { v.hint.t += dt; if (v.hint.t > 3.4) v.hint = undefined; } if (v.bump) { v.bump.t += dt; if (v.bump.t > 0.5) v.bump = undefined; }
+    this.time += dt; this.since += dt; this.idle += dt; this.fade = 1; this.leaf.tick(dt); const s = this.screen, v = this.scene; v.time = this.time; v.age = s.k === 'play' ? this.time - this.opened : 9; v.idle = this.idle; v.loud = v.moved?.kind === 'hic' && !v.rewind && v.was ? v.t : 9; const dir = v.moved && !v.rewind ? v.moved.dir : -1, want = dir === 1 ? 1 : dir === 3 ? -1 : (v.face ?? 1) < 0 ? -1 : 1; v.face = (v.face ?? 1) + (want - (v.face ?? 1)) * Math.min(1, dt * (this.calm ? 99 : 17)); if (Math.abs(want - v.face) < 0.02) v.face = want; v.calm = this.calm; if (v.hint) { v.hint.t += dt; if (v.hint.t > 3.4) v.hint = undefined; } if (v.bump) { v.bump.t += dt; if (v.bump.t > 0.5) v.bump = undefined; }
     if (s.k === 'scene') { s.t += dt; const sh = SCENES[s.id][s.shot]!; while (sh.cues && s.cues < sh.cues.length && s.t >= sh.cues[s.cues]!.at) this.cue(sh.cues[s.cues++]!.what); if (sh.auto && s.t > sh.auto) this.forward(); if (sh.taps && s.tapped >= sh.taps && s.t > 1.5) this.forward(); return; }
     if (s.k === 'play') {
-      v.t += dt; this.take(); if (v.said !== undefined) v.said += dt; if (this.talk) this.converse(dt); if (v.now.won) { const D = lasts(v.moved!); if (v.t > D + 0.1) v.gone = clamp((v.t - D - 0.1) / 0.5); if (v.t > D + 0.62 && (v.gone ?? 0) >= 1) this.won(); } this.sound.frame(this.time, this.ch, v.t > 1.5); return;
+      if (this.back0) { v.t -= dt * this.back0.rate; if (v.t <= 0) this.frame0(); return; }
+      v.t += dt; this.take(); if (v.said !== undefined) v.said += dt; if (this.talk) this.converse(dt); if (v.now.won) { const D = lasts(v.moved!); if (v.t > D + 0.1) v.gone = clamp((v.t - D - 0.1) / 0.5); if (v.t > D + 0.85 && (v.gone ?? 0) >= 1) this.won(); } this.sound.frame(this.time, this.ch, v.t > 1.5); if (this.idle > 21 && !v.now.n && !this.level.hers && !v.now.won && Math.floor(this.idle / 9) !== Math.floor((this.idle - dt) / 9) && this.idle < 90) this.sound.play('kit:hiksnore', 0.14); return;
     }
     if (s.k === 'slip') { s.t += dt; if (!s.dance && s.t > 2.1 && !this.calm && this.save.music && this.past.length > 4) s.dance = { i: -1, t: 0, wait: 0.3 }; if (s.dance) this.step(s.dance, dt); }
   }
   private step(d: { i: number; t: number; wait: number }, dt: number): void { // the same moves once more, in time
-    const v = this.scene, all = this.past; if (d.wait > 0) { d.wait -= dt; if (d.wait <= 0) { v.now = begin(this.level); v.moved = v.was = undefined; v.gone = undefined; v.quiet = true; v.t = 9; } return; }
+    const v = this.scene, all = this.past; if (d.wait > 0) { d.wait -= dt; if (d.wait <= 0) { v.now = begin(this.level); v.moved = v.was = undefined; v.face = 1; v.gone = undefined; v.quiet = true; v.t = 9; } return; }
     d.t -= dt; if (d.t <= 0) { d.i++; const q = all[d.i]; if (!q) { if (d.i === all.length) { v.gone = 1; } d.t = 1e9; return; } v.was = q.before; v.now = q.s; v.moved = q.m; v.t = 0; d.t += BEAT; this.noise(q.m, q.before.n, true); }
     const m = v.moved; v.t += dt * (m ? Math.max(1, lasts(m) / BEAT) : 1);
   }
@@ -120,14 +126,15 @@ export class Game {
 
   // ---------- drawing ----------
   draw(ctx: Ctx): void {
+    if (this.turning) { this.turning = false; if (!this.calm && this.time > 0.1) this.leaf.take(ctx.canvas, fromRight()); }
     const { w, h } = this.f, s = this.screen, ui = new Ui(ctx, this.f, this.time, this.calm); ui.pressed = this.pressed; const stage: Stage = { ctx, w, h, dpr: this.f.dpr, top: this.f.top, bottom: this.f.bottom, calm: this.calm, step: this.calm ? 0 : Math.floor(this.time * 7) % 4, ended: this.save.seen.includes('finale') };
     if (s.k === 'title') { titleCard(stage, this.time, true); ui.next(w / 2, h - this.f.bottom - h * 0.075, () => this.start(), 74); ui.hits.at(-1)!.name = tr('go'); ui.icon('gear', w - 40, h - this.f.bottom - h * 0.075, 40, () => { this.screen = { k: 'settings', back: { k: 'title' } }; }, (p) => { p.ctx.translate(50, 50); p.ctx.scale(1, 1); p.ctx.translate(-50, -50); gear(p); }, tr('settings')); if (this.save.seen.includes('prologue')) ui.icon('book', 40, h - this.f.bottom - h * 0.075, 40, () => this.toPages(), book, tr('book')); }
-    else if (s.k === 'scene') { const sh = SCENES[s.id][s.shot]; if (sh) { ctx.save(); sh.draw(stage, s.t, s.tapped); ctx.restore(); if (sh.line) caption(stage, sh.line, s.t - 0.35, sh.night ? '#fff3d6' : INK); if (s.t > sh.min + 1.4 && !sh.taps) { const b = this.calm ? 0 : Math.sin(this.time * 4) * 3; ctx.globalAlpha = 0.7 * clamp(s.t - sh.min - 1.4); ui.text('…', w - 28, h - this.f.bottom - 10 + b, 34, { align: 'center', color: sh.night ? '#fff3d6' : INK }); ctx.globalAlpha = 1; } if (this.save.seen.includes(s.id) && (s.id !== 'finale')) ui.icon('skip', fromRight() ? 34 : w - 34, this.f.top + 26, 30, () => { s.then(); }, (p) => { p.halo = 8; p.paper = '#fff'; skip(p); p.halo = 0; p.begin(4); skip(p); }, tr('skip')); } }
+    else if (s.k === 'scene') { const sh = SCENES[s.id][s.shot]; if (sh) { ctx.save(); if (!this.calm) { const z = 1 + 0.055 * smooth(s.t / 7), hit = sh.cues?.find((c) => c.what === 'HIC' || c.what === 'thud'), a = hit ? s.t - hit.at : -1, j = a > 0 && a < 0.6 ? 9 * Math.exp(-a * 8) : 0; ctx.translate(w * (sh.focus ?? 0.5) + j * Math.sin(a * 70), h * 0.83 + j * Math.cos(a * 57)); ctx.scale(z + j * 0.002, z + j * 0.002); ctx.translate(-w * (sh.focus ?? 0.5), -h * 0.83); } sh.draw(stage, s.t, s.tapped); ctx.restore(); if (sh.line) caption(stage, sh.line, s.t - 0.35, sh.night ? '#fff3d6' : INK); if (s.t > sh.min + 1.4 && !sh.taps) { const b = this.calm ? 0 : Math.sin(this.time * 4) * 3; ctx.globalAlpha = 0.7 * clamp(s.t - sh.min - 1.4); ui.text('…', w - 28, h - this.f.bottom - 10 + b, 34, { align: 'center', color: sh.night ? '#fff3d6' : INK }); ctx.globalAlpha = 1; } if (this.save.seen.includes(s.id) && (s.id !== 'finale')) ui.icon('skip', fromRight() ? 34 : w - 34, this.f.top + 26, 30, () => { s.then(); }, (p) => { p.halo = 8; p.paper = '#fff'; skip(p); p.halo = 0; p.begin(4); skip(p); }, tr('skip')); } }
     else if (s.k === 'play' || s.k === 'slip') this.board(ctx, ui, s);
-    else if (s.k === 'pages') { const of = CHAPTERS[s.chapter]!, [rc] = this.reach(); this.hue(s.chapter); ui.pages(this.art, { chapter: s.chapter, last: Math.min(rc, CHAPTERS.length - 1), count: of.length, solved: (i) => this.solved(s.chapter, i), open: (i) => this.can(s.chapter, i), at: s.chapter === this.ch ? this.i : -1, items: (i) => of[i]!.item, has: (d) => this.save.items.includes(d), pick: (i) => this.open(s.chapter, i), turn: (d) => this.toPages(s.chapter + d), room: () => { this.screen = { k: 'room' }; this.sound.play('kit:creak', 0.3); this.says = tr('room'); }, settings: () => { this.screen = { k: 'settings', back: s }; }, story: () => { const c = s.chapter; const back = (): void => this.toPages(c); if (c === 0) this.show('prologue', () => (this.solvedAll(0) ? this.show('end1', back) : back())); else if (this.solvedAll(c)) this.show(ENDS[c]!, back); else if (this.solvedAll(c - 1)) this.show(ENDS[c - 1]!, back); } }); }
+    else if (s.k === 'pages') { const of = CHAPTERS[s.chapter]!, [rc] = this.reach(); this.hue(s.chapter); ui.pages(this.art, { chapter: s.chapter, last: Math.min(rc, CHAPTERS.length - 1), count: of.length, solved: (i) => this.solved(s.chapter, i), open: (i) => this.can(s.chapter, i), at: s.chapter === this.ch ? this.i : -1, items: (i) => of[i]!.item, has: (d) => this.save.items.includes(d), pick: (i) => this.open(s.chapter, i), since: this.time - this.opened, turn: (d) => this.toPages(s.chapter + d), room: () => { this.screen = { k: 'room' }; this.sound.play('kit:creak', 0.3); this.says = tr('room'); }, settings: () => { this.screen = { k: 'settings', back: s }; }, story: () => { const c = s.chapter; const back = (): void => this.toPages(c); if (c === 0) this.show('prologue', () => (this.solvedAll(0) ? this.show('end1', back) : back())); else if (this.solvedAll(c)) this.show(ENDS[c]!, back); else if (this.solvedAll(c - 1)) this.show(ENDS[c - 1]!, back); } }); }
     else if (s.k === 'room') ui.room({ has: (d) => this.save.items.includes(d), home: this.save.seen.includes('end6'), found: this.save.items.length, close: () => this.toPages() });
     else ui.settings({ on: { sound: this.save.sound, music: this.save.music, vibration: this.save.vibration, calm: this.calm }, flip: (k) => { if (k === 'calm') this.save.calm = !this.calm; else this.save[k] = !this.save[k]; store(this.save); this.sound.on(this.save.sound, this.save.music); this.sound.play('kit:tick', 0.4); }, lang: (l) => { void this.speakIn(l); }, close: () => { this.screen = s.back; } });
-    if (this.fade < 1 && !this.calm) this.wipe(ctx, this.fade); this.hits = ui.hits;
+    this.leaf.draw(ctx, w, h, this.f.dpr); this.hits = ui.hits;
   }
   private solvedAll(c: number): boolean { return CHAPTERS[c]!.every((_, i) => this.solved(c, i)); }
   private hue(c: number): void { void c; }
@@ -147,7 +154,6 @@ export class Game {
     if (k.n === 0) { const z = script.lang === 'fa' ? w * 0.27 : w * 0.24; drawText(ctx, text, w / 2, H + (y - H) * 0.52, z, { weight: 0.15, align: 'center', color: '#8a2a16', halo: '#ffe36b', rim: 13, seed: 8, drunk: 0.35, reveal: this.calm ? 1 : clamp(k.t / 0.9) }); return; }
     if (his) drawText(ctx, text, Math.max(70, x - 6), y - this.art.c * 1.75, 30, { weight: 0.125, align: 'center', color: INK, halo: '#fff', rim: 14, reveal: q }); else drawText(ctx, text, w / 2, H + (y - H) * 0.42, 38, { weight: 0.135, align: 'center', maxWidth: w * 0.86, color: '#8a2a16', halo: '#ffe36b', rim: 12, seed: 8, drunk: 0.5, reveal: q });
   }
-  private wipe(ctx: Ctx, k: number): void { const { w, h } = this.f, x = smooth(k) * (w + 90); ctx.save(); ctx.fillStyle = HUES[this.ch]!.stone; ctx.beginPath(); ctx.moveTo(x, -5); for (let i = 0; i <= 14; i++) ctx.lineTo(x - 26 + (i % 2) * 14, (h * i) / 14); ctx.lineTo(w + 100, h + 5); ctx.lineTo(w + 100, -5); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.stroke(); ctx.restore(); }
 }
 import { type Pen, poly, S, spline, circle } from '../hik/art/pen';
 const gear = (p: Pen): void => { const q: number[][] = []; for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2 + 0.12, r = i % 2 ? 44 : 32; q.push([50 + Math.cos(a - 0.13) * r, 50 + Math.sin(a - 0.13) * r, 1], [50 + Math.cos(a + 0.13) * r, 50 + Math.sin(a + 0.13) * r, 1]); } p.shape(spline(q, true), '#ffd23c', 5.5); p.shape(circle(51, 50, 13), '#fdfdf8', 5); };

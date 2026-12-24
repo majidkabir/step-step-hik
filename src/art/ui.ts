@@ -1,7 +1,7 @@
 // Everything around the board: the three beats, the buttons, what was written, the pages, the room and the settings.
 import { drawHat, drawHik, HC, poseOf, SHOE, SOCK } from '../hik/art/hik';
 import { drawText, fromRight, measureText, script, type TextOpts } from '../hik/art/lettering';
-import { circle, clamp, type Ctx, hash, lerp, moved, noodle, parse, Pen, poly, S, smooth, spline } from '../hik/art/pen';
+import { circle, clamp, type Ctx, hash, lerp, moved, noodle, parse, Pen, poly, S, spline } from '../hik/art/pen';
 import { gridPattern } from '../hik/art/places';
 import { drawSticker } from '../hik/art/stickers';
 import { LANGS, type Slip, say, UI, type UiKey } from '../content/story';
@@ -9,6 +9,7 @@ import { DROPPED, type Dropped, dropped, F, L, stone } from './things';
 import { type Frame, type PageArt } from './page';
 import { slipPaper } from './scenes';
 import { shout, shoutWidth } from './shout';
+import { spring } from './life';
 import { BUTTER, HUES, INK, PAPER, RED } from './look';
 
 export interface Hit { x: number; y: number; w: number; h: number; go: () => void; name: string }
@@ -35,7 +36,7 @@ export class Ui {
   /** Two feet and a cross. What is black has been; what moves is next. */
   beats(n: number, since: number, hers: boolean, on = 1): void {
     if (on <= 0) return; const { w, h, bottom } = this.f, y = h - bottom - 42, c = this.ctx, rtl = fromRight(), gap = Math.min(52, w * 0.13); c.save(); c.globalAlpha = on;
-    for (let i = 0; i < 3; i++) { const x = w / 2 + (rtl ? 1 - i : i - 1) * gap, done = i < n, next = i === n, b = next && !this.calm ? Math.abs(Math.sin(since * 3.2)) * (i === 2 ? 6 : 2.5) : 0, k = next ? 1.12 : 0.92; c.save(); c.translate(x, y - b); c.scale(k, k); const p = this.p; p.begin(40 + i + (next ? this.step : 0)); const pale = '#c5cbd6';
+    for (let i = 0; i < 3; i++) { const x = w / 2 + (rtl ? 1 - i : i - 1) * gap, done = i < n, next = i === n, b = next && !this.calm ? Math.abs(Math.sin(since * 3.2)) * (i === 2 ? 6 : 2.5) : 0, just = !this.calm && i === n - 1 ? 0.5 * Math.exp(-since * 7) * Math.cos(since * 16) : 0, k = (next ? 1.12 : 0.92) + just; c.save(); c.translate(x, y - b); c.scale(k, k); const p = this.p; p.begin(40 + i + (next ? this.step : 0)); const pale = '#c5cbd6';
       if (i === 2) { const col = next ? RED : '#e3a5ad', r = 13; p.line({ closed: false, p: [-r, -r, 0, 0, r, r] }, 6.4, col, 0.7); p.line({ closed: false, p: [r, -r, 0, 0, -r, r] }, 6.4, col, 0.7); }
       else { c.rotate((i ? 0.14 : -0.14) * (rtl ? -1 : 1)); if (hers) { p.shape(poly([-15, 12, -15, -3, 0, -15, 15, -3, 15, 12]), done ? '#cf3a26' : next ? '#fff' : '#f2f4f8', next || done ? 2.8 : 2.2, next || done ? INK : pale); } else { const sole = S(i ? '-9,-14 0,-19 9,-13 8,2 5,8! -6,8! -8,1 z' : '-9,-13 0,-18 9,-14 7,0 7,8! -6,8! -7,0 z'), heel = S('-6,12! 6,12! 6,17 0,20 -6,17 z'); for (const s of [sole, heel]) p.shape(s, done ? (i ? HC.shoe : HC.green) : next ? '#fff' : '#f2f4f8', next || done ? 2.8 : 2.2, next || done ? INK : pale); } }
       c.restore(); }
@@ -50,9 +51,10 @@ export class Ui {
 
   // ---------- what was written ----------
   slip(q: Slip, t: number, o: { moves: number; best: number; item?: Dropped; found: number; next: () => void; dance: () => void }): void {
-    const { w, h, bottom } = this.f, k = this.calm ? 1 : smooth(clamp(t / 0.32)), H = Math.min(270, h * 0.36), y0 = h - bottom - H + (1 - k) * (H + bottom + 40), c = this.ctx, p = this.p, x0 = 14, W = w - 28, rtl = fromRight(); p.amp = 0;
+    const { w, h, bottom } = this.f, k = this.calm ? 1 : spring(t, 0.55), H = Math.min(270, h * 0.36), y0 = h - bottom - H + (1 - k) * (H + bottom + 40), c = this.ctx, p = this.p, x0 = 14, W = w - 28, rtl = fromRight(); p.amp = 0;
     c.fillStyle = gridPattern(c, 13, this.f.dpr); c.beginPath(); c.moveTo(-4, y0 + 34); for (let i = 0; i <= 12; i++) c.lineTo((w * i) / 12, y0 + 34 + 4 * Math.sin(i * 2.3)); c.lineTo(w + 4, h + 4); c.lineTo(-4, h + 4); c.fill();
-    const ph = H - 84, text = say(q.t, script.lang), talk = q.who === 'door' || q.who === 'cone' || q.who === 'preben', artist = q.who === 'artist'; p.begin(12); c.save(); c.translate(w / 2, y0 + ph / 2); c.rotate(q.who === 'her' ? -0.018 : q.who === 'him' ? 0.016 : 0); c.translate(-w / 2, -(y0 + ph / 2));
+    const ph = H - 84, text = say(q.t, script.lang), talk = q.who === 'door' || q.who === 'cone' || q.who === 'preben', artist = q.who === 'artist'; p.begin(12); c.save(); c.translate(w / 2, y0 + ph / 2); const swing = this.calm || artist ? 0 : 0.075 * Math.exp(-(t - 0.1) * 3) * Math.cos((t - 0.1) * 9); c.translate(0, -ph / 2); c.rotate((q.who === 'her' ? -0.018 : q.who === 'him' ? 0.016 : 0) + (t > 0.1 ? swing : 0)); c.translate(0, ph / 2); // it hangs from its pin
+    c.translate(-w / 2, -(y0 + ph / 2));
     if (q.who === 'her') slipPaper(p, x0, y0, W, ph, BUTTER, 2.6);
     else if (q.who === 'him') { const e: number[] = [x0, y0 + 4]; for (let i = 1; i <= 16; i++) e.push(x0 + (W * i) / 16, y0 + (i % 2 ? 7 : 1) + 3 * hash(i, 3)); e.push(x0 + W - 3, y0 + ph); for (let i = 15; i >= 0; i--) e.push(x0 + (W * i) / 16, y0 + ph + (i % 2 ? -5 : 1)); c.globalAlpha = 0.2; p.fill(moved(poly(e), 5, 7), INK); c.globalAlpha = 1; p.shape(poly(e), '#fff', 2.6); } // off the edge of something
     else if (artist) p.shape(poly([x0, y0 + 2, x0 + W, y0, x0 + W, y0 + ph, x0, y0 + ph]), PAPER, 1.6, '#8fa9e6');
@@ -69,12 +71,12 @@ export class Ui {
   next(x: number, y: number, go: () => void, size = 58): void { this.icon('next', x, y, size, go, (p) => { const c = p.ctx; if (fromRight()) { c.translate(100, 0); c.scale(-1, 1); } p.shape(circle(50, 50, 46, 44), '#ffd23c', 5); p.line(S('24,52 48,48 74,50'), 11); p.line(S('54,26 66,38 77,50! 66,62 55,76'), 11); }, tr('next'), 32); }
 
   // ---------- the pages ----------
-  pages(art: PageArt, o: { chapter: number; last: number; count: number; solved: (i: number) => boolean; open: (i: number) => boolean; at: number; items: (i: number) => Dropped | undefined; has: (d: Dropped) => boolean; pick: (i: number) => void; turn: (d: number) => void; room: () => void; settings: () => void; story: () => void }): void {
-    const { w, h, top, bottom } = this.f, c = this.ctx, hu = HUES[o.chapter]!, rtl = fromRight(), col = hu.dark ? '#fff3d6' : hu.biro ? hu.ink : INK, H = art.horizon; c.drawImage(art.back(o.chapter), 0, 0, w, h);
+  pages(art: PageArt, o: { chapter: number; last: number; count: number; solved: (i: number) => boolean; open: (i: number) => boolean; at: number; items: (i: number) => Dropped | undefined; has: (d: Dropped) => boolean; pick: (i: number) => void; since: number; turn: (d: number) => void; room: () => void; settings: () => void; story: () => void }): void {
+    const { w, h, top, bottom } = this.f, c = this.ctx, hu = HUES[o.chapter]!, rtl = fromRight(), col = hu.dark ? '#fff3d6' : hu.biro ? hu.ink : INK, H = art.horizon; art.street(c, o.chapter, this.t, this.calm, [w / 2, h * 0.6]);
     const name = tr(`place${o.chapter + 1}` as UiKey), z = Math.min(40, (w - 40) / (measureText(name, 100, { weight: 0.16 }).width / 100)); drawText(c, name, w / 2, H + 50, z, { weight: 0.16, align: 'center', color: col, seed: 4 });
     const n = o.count, cols = 3, rows = Math.ceil(n / cols), y0 = H + 84, low = h - bottom - 112, cell = Math.min((w - 40) / cols, (low - y0) / rows / 0.8, 116), ch = Math.min(cell * 0.86, (low - y0) / rows), lw = 230 / cell; let hy: (() => void) | undefined;
     for (let i = 0; i < n; i++) { const r = Math.floor(i / cols), inRow = r === rows - 1 ? n - r * cols : cols, q = r % 2 === (rtl ? 0 : 1) ? inRow - 1 - (i % cols) : i % cols, x = w / 2 + (q - (inRow - 1) / 2) * cell * 1.04, y = y0 + ch * (r + 0.5), open = o.open(i), done = o.solved(i); // a path that bends, like the street
-      c.save(); c.translate(x, y); c.scale(cell / 112, cell / 112); this.p.begin(i * 3 + 1); this.p.ink = hu.biro ? hu.ink : INK; if (!open) c.globalAlpha = 0.7; stone(this.p, hu, 46, 34, i + o.chapter * 20, i % 2 === 1, lw, open ? 'stone' : 'pencil'); c.globalAlpha = 1; this.p.ink = INK;
+      const pop = this.calm ? 1 : spring(o.since - 0.12 - i * 0.035, 0.4); if (pop < 0.04) continue; c.save(); c.translate(x, y + (1 - pop) * 22 + (this.pressed === String(i + 1) ? 4 : 0)); c.scale((pop * cell) / 112, (pop * cell) / 112); this.p.begin(i * 3 + 1); this.p.ink = hu.biro ? hu.ink : INK; if (!open) c.globalAlpha = 0.7; stone(this.p, hu, 46, 34, i + o.chapter * 20, i % 2 === 1, lw, open ? 'stone' : 'pencil'); c.globalAlpha = 1; this.p.ink = INK;
       if (open) drawText(c, String(i + 1), done ? -14 : 0, 14, 38, { weight: 0.15, align: 'center', color: done ? INK : RED, seed: i, drunk: 0.8 }); if (done) { this.p.begin(i); slipPaper(this.p, 10, -20, 25, 22, BUTTER, lw * 0.6, false); this.p.line(S('15,-13 30,-14'), lw * 0.5); this.p.line(S('15,-7 26,-7'), lw * 0.5); }
       const it = o.items(i); if (it && open) { c.save(); c.translate(24, 27); c.scale(0.56, 0.56); if (o.has(it)) dropped(this.p, it, lw * 1.3); else { c.globalAlpha = 0.5; this.p.line(circle(0, -14, 13), lw * 1.2, hu.side); this.p.line(S('-3,-19 1,-22 4,-17 0,-13 0,-11'), lw * 1.1, hu.side); this.p.fill(circle(0, -6, 2), hu.side); } c.restore(); } c.restore();
       if (open) this.hit(String(i + 1), x - cell / 2, y - ch / 2, cell, ch, () => o.pick(i));

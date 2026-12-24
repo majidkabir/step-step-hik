@@ -76,6 +76,14 @@ The two of them are always one page apart, so every note is an answer to the wro
 
 **Once more, with music:** every move is a beat. A step is the one, a step is the two, the hiccup is the three. When a page is solved, his own moves are danced once more in time.
 
+## What moves (`src/art/life.ts`)
+
+A page is turned, not faded. Its stones are laid one after the other from where he will stand, then things are put on them, and he comes from above, as usual. Stones give when he lands; a hiccup is felt four stones away. He is made of paper and turns like paper. Undo runs the film backwards; so does starting again, all the way.
+
+Left alone he sits down after 9 seconds and sleeps after 20. The neighbours watch him and blink. In the first three places she hops past behind the wall every 27 seconds, and then the neighbours look at her instead. Nobody mentions it.
+
+Calm motion leaves all of this out.
+
 ## The pages
 
 58. Found by `tools/make.ts` (random paving, then thousands of small changes, keeping what makes the way longer, odder and more nearly the only one), then chosen and put in order, proved in `tests/levels.test.ts`: each can be done, and those with something to pick up can be done with it. Except 5.10, which is proved to be impossible.

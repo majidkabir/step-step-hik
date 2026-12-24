@@ -13,7 +13,7 @@ import { BUTTER, type Hue, HUES, INK, PAPER, RED } from './look';
 
 export type SceneId = 'prologue' | 'end1' | 'end2' | 'end3' | 'end4' | 'finale' | 'end6';
 export interface Cue { at: number; what: string } // a sound, seconds into the shot
-export interface Shot { night?: boolean; line?: LineKey; min: number; auto?: number; cues?: Cue[]; taps?: number; draw(s: Stage, t: number, tapped: number): void }
+export interface Shot { night?: boolean; focus?: number; line?: LineKey; min: number; auto?: number; cues?: Cue[]; taps?: number; draw(s: Stage, t: number, tapped: number): void }
 export interface Stage { ctx: Ctx; w: number; h: number; dpr: number; top: number; bottom: number; calm: boolean; step: number; ended: boolean }
 
 const pics = new Map<string, HTMLCanvasElement>();
